@@ -597,14 +597,18 @@ EXP.push(...require('./tools/r24').entries);
 // ---- derived exports ----
 const PRICES_ADD = {};
 const TAGS_ADD = {};
+// R39: the routes a signals pass covers carry one sentence about it (lib/ladder.js builds it from the pass constants)
+const LADDER = require('./lib/ladder');
+const PASS_COVERED = new Set(LADDER.coveredRoutes());
+const passNoteOf = (t) => (PASS_COVERED.has(t.route) ? { passNote: LADDER.passNote() } : {});
 for (const t of EXP) {
   if (t.free) { TAGS_ADD[t.name] = t.tags; continue; }   // R23: a free entry (the held crash-risk record) is registered by register() below but never priced; no entry is free while the crash routes are off
-  PRICES_ADD[t.route] = { usd: t.usd, tool: t.name, desc: t.desc, ...(t.noHf ? { noHf: true } : {}), ...(t.challengeNote ? { challengeNote: t.challengeNote() } : {}), ...(t.docNote ? { docNote: t.docNote() } : {}) };
+  PRICES_ADD[t.route] = { usd: t.usd, tool: t.name, desc: t.desc, ...(t.noHf ? { noHf: true } : {}), ...(t.challengeNote ? { challengeNote: t.challengeNote() } : {}), ...(t.docNote ? { docNote: t.docNote() } : {}), ...passNoteOf(t) };
   TAGS_ADD[t.name] = t.tags;
 }
 
 const MCP_DEFS_ADD = EXP.filter((t) => t.mcp !== false).map((t) => ({
-  name: t.name, usd: t.usd, desc: t.desc, schema: t.schema, mcpGate: !!t.mcpGate, ...(t.docNote ? { docNote: t.docNote() } : {}),
+  name: t.name, usd: t.usd, desc: t.desc, schema: t.schema, mcpGate: !!t.mcpGate, ...(t.docNote ? { docNote: t.docNote() } : {}), ...passNoteOf(t),
   run: (a, ctx) => t.run(a || {}, ctx),    // ctx is passed only to a tool flagged mcpGate (mcp.js); every other tool gets undefined, as before
 }));
 

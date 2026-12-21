@@ -13,6 +13,8 @@
 'use strict';
 const crypto = require('crypto');
 const KEYLIB = require('../lib/keys');
+// R39: the price ladder (lib/ladder.js), the same lines as /.well-known/x402 instructions, the top of /llms.txt and the README
+const LADDER_HTML = `<ul>${require('../lib/ladder').ladder(require('../payments').PRICES).lines.map((l) => `<li>${l}</li>`).join('')}</ul>`;
 
 const STYLE = `
 :root{--bg:#0a0e14;--card:#111722;--txt:#d7dde7;--dim:#7d8899;--gold:#ffd84d;--line:#1e2635;--ok:#3ddc97;--bad:#ff6b6b}
@@ -101,6 +103,7 @@ const HTML = `<!doctype html>
 <title>AgentFeed prepaid keys</title><link rel="icon" href="/icon.png"><style>${STYLE}</style></head>
 <body>
 <h1>AgentFeed prepaid key</h1>
+${LADDER_HTML}
 <p>For bots that can send a header but cannot pay x402. Send the key as <code>X-AgentFeed-Key</code>. A prepaid pack: each call costs half the route's x402 price (minimum $0.0005). The bot pass: a flat $25 for 30 days of <code>/api/liq-feed</code> only, nothing drawn per call. The day pass: a flat $1 for 24 hours of <code>/api/liq-feed</code> and <code>/api/liquidations</code>, nothing drawn per call, each route one call every 10 seconds per key (6 a minute).</p>
 <div class="packs">
 <label><input type="radio" name="pack" value="signals-pass">signals pass $${KEYLIB.SIGNALS_PASS.usd}: ${KEYLIB.SIGNALS_PASS.days} days, one flat key for the briefs and the perp signal routes (${KEYLIB.SIGNALS_PASS.allow.map(KEYLIB.showRoute).join(", ")}), one call a minute each, no per-call charge</label>

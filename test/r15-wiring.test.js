@@ -89,7 +89,7 @@ test('R15e: every doc that states the liq-feed pace states BOTH intervals: the 4
   assert.equal(PRICES['GET /api/liq-feed'].desc.length >= 180 && PRICES['GET /api/liq-feed'].desc.length <= 255, true, 'the catalogue description is untouched and inside its band');
   assert.ok(!PRICES['GET /api/liq-feed'].desc.includes('seconds'));
   const src = fs.readFileSync(path.join(__dirname, '..', 'mcp.js'), 'utf8');
-  assert.ok(/\$\{def\.desc\}\$\{def\.docNote \? ` \$\{def\.docNote\}` : ''\} Costs/.test(src), 'mcp.js appends docNote to the tool description');
+  assert.ok(/\$\{def\.desc\}\$\{def\.docNote \? ` \$\{def\.docNote\}` : ''\}(\$\{def\.passNote \? ` \$\{def\.passNote\}` : ''\})? Costs/.test(src), 'mcp.js appends docNote (then, since R39, passNote) to the tool description');
 });
 
 test('the day pass is a REST route only, and its Bazaar example is a constructed one with a placeholder key', { skip }, () => {

@@ -591,7 +591,7 @@ app.get('/', (_req, res) => res.json({
     studio: 'https://ochinimus.app',
   },
   tools: Object.entries(PRICES).map(([route, p]) => ({
-    name: p.tool, route: routeUrls.isTemplated(route) ? `GET ${routeUrls.template(route)}` : route, ...(routeUrls.isTemplated(route) ? { example_url: routeUrls.concrete(route) } : {}), price_usdc: p.usd, description: p.desc,
+    name: p.tool, route: routeUrls.isTemplated(route) ? `GET ${routeUrls.template(route)}` : route, ...(routeUrls.isTemplated(route) ? { example_url: routeUrls.concrete(route) } : {}), price_usdc: p.usd, description: p.passNote ? `${p.desc} ${p.passNote}` : p.desc,
   })),
 }));
 
@@ -625,7 +625,7 @@ app.get('/.well-known/x402.json', async (_req, res) => {
     ...(routeUrls.isTemplated(route) ? { resource_template: routeUrls.templateUrl(route), path_params_example: Object.fromEntries(routeUrls.params(route).map((q) => [q.name, q.example])) } : {}),
     method: 'GET',
     name: p.tool,
-    description: p.desc,
+    description: p.passNote ? `${p.desc} ${p.passNote}` : p.desc,
     price_usd: p.usd,
     asset: 'USDC',
     accepts: acc.get(route) || [],

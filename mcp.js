@@ -263,7 +263,7 @@ async function initMcp(app, keys) {
         def.name,
         {
           title: TOOL_TITLES[def.name],
-          description: def.usd ? `${def.desc}${def.docNote ? ` ${def.docNote}` : ''} Costs ${def.usd} USDC per call ${RAILS_TEXT}.` : `${def.desc} Free.`,
+          description: def.usd ? `${def.desc}${def.docNote ? ` ${def.docNote}` : ''}${def.passNote ? ` ${def.passNote}` : ''} Costs ${def.usd} USDC per call ${RAILS_TEXT}.` : `${def.desc} Free.`,
           inputSchema: def.schema,
           outputSchema: outputSchemaFor(def),
           annotations: TOOL_ANNOTATIONS,

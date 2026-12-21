@@ -157,6 +157,19 @@ function challengeLead(p) {
   return [first, ask, rest, p.challengeNote].filter(Boolean).join(' ');
 }
 
+/**
+ * R39: what the 402 challenge says about a route. A route with a passNote (the 8 the signals pass covers) keeps that sentence as the LAST thing the description says, inside the same
+ * CHALLENGE_DESC_MAX: the body is trimmed to make room for it, because a sentence appended after the trim point would be cut off and a Bazaar-fed index reads only this text.
+ * Every other route is exactly challengeDesc(challengeLead(p)).
+ */
+function challengeDescription(p) {
+  const lead = challengeLead(p);
+  if (!p.passNote) return challengeDesc(lead);
+  const room = CHALLENGE_DESC_MAX - p.passNote.length - 1;
+  const body = lead.length <= room ? lead : (() => { const cut = lead.slice(0, room - 1); const sp = cut.lastIndexOf(' '); return (sp > room * 0.6 ? cut.slice(0, sp) : cut).trimEnd() + '\u2026'; })();
+  return `${body} ${p.passNote}`;
+}
+
 /** Trim for the challenge only. Never mutates the pricing table. */
 function challengeDesc(desc) {
   const d = String(desc || '');
@@ -377,12 +390,12 @@ function buildPaymentLayer(deps = {}) {
     // Today's accepts stay first and in the same order (Agent402 pays the first exact accept on a chain); the ext rows follow.
     const base = routeAccepts(p, { network, payTo, EVM, ALGO, HF, railPrice, railPayTo, hfAccepts });
     const ext = EXT.filter((r) => extAllowed(r, p.usd)).map((r) => extAccept(r, p.usd, payToEvm));
-    const resourceMeta = { url: `https://x402.ochinimus.app${pattern.replace(/^GET /, '')}`, description: challengeDesc(challengeLead(p)), mimeType: 'application/json', serviceName: 'AgentFeed', tags: TAGS[p.tool] || ['crypto','trading'], iconUrl: ICON_URL };
+    const resourceMeta = { url: `https://x402.ochinimus.app${pattern.replace(/^GET /, '')}`, description: challengeDescription(p), mimeType: 'application/json', serviceName: 'AgentFeed', tags: TAGS[p.tool] || ['crypto','trading'], iconUrl: ICON_URL };
     const fittedExtensions = fitBazaar(pattern, resourceMeta, [...base, ...ext.filter((a) => isDefault(a.network))]);
     routes[pattern] = {
       // read per request (lib/rail-ctx.js): every accept outside a request, the default list or one asked-for network inside one
       get accepts() { return acceptsFor(base, ext, isDefault); },
-      description: challengeDesc(challengeLead(p)), // challenge only; p.desc stays whole
+      description: challengeDescription(p), // challenge only; p.desc stays whole
       // NO errors key. MEASURED 2026-09-26: @x402/extensions strips unknown keys
       // from the discovery extension config, and sanitizeResourceServiceMetadata
       // keeps only serviceName, tags and iconUrl, so an `errors` field on this
@@ -432,4 +445,4 @@ function decodeSettlement(res) {
   }
 }
 
-module.exports = { FIT, HEADER_FIT_BYTES, buildPaymentLayer, routeAccepts, onlyKinds, decodeSettlement, PRICES, TAGS, BAZAAR_META, ICON_URL, CHALLENGE_DESC_MAX, challengeDesc, challengeLead, splitFirst };
+module.exports = { challengeDescription, FIT, HEADER_FIT_BYTES, buildPaymentLayer, routeAccepts, onlyKinds, decodeSettlement, PRICES, TAGS, BAZAAR_META, ICON_URL, CHALLENGE_DESC_MAX, challengeDesc, challengeLead, splitFirst };

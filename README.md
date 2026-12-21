@@ -126,6 +126,17 @@ Notional uses `filled_qty × avg_fill_price` — what actually executed — not 
 
 ---
 
+## How to pay: the price ladder
+
+<!-- ladder:start -->
+- Per call over x402: $0.001 to $1 a route, USDC, no account.
+- $1 signals day pass (/api/keys/buy-signals-day-pass): 24 h, 8 routes, cheaper than per call after 33 morning-brief calls.
+- $25 signals pass (/api/keys/buy-signals-pass): 30 days, the same 8 routes, cheaper after 833 morning-brief calls.
+- Bots that cannot pay x402: a prepaid key at /keys.
+<!-- ladder:end -->
+
+The lines above are generated from `lib/ladder.js` (prices and pass terms read from the price table, never typed): `node gen-readme-ladder.js` rewrites them.
+
 ## Price index
 
 Every paid route, cheapest question last. Generated from

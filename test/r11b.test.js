@@ -83,7 +83,7 @@ test('service texts: every service-level description opens with the scope senten
   assert.ok(D.buildOpenApi(ctx).info.description.startsWith(SCOPE), 'openapi info');
   assert.equal(D.buildLlmsTxt(ctx).split('\n')[2], SCOPE, 'llms.txt opening line');
   assert.ok(D.buildSkillMd(ctx).includes(`description: ${SCOPE_SHORT.replace(/\.$/, '')}, paid per call in USDC over x402, no API key.`), 'SKILL.md front matter');
-  assert.ok(src('README.md').split('\n')[5].startsWith('**' + SCOPE), 'README tagline');
+  assert.ok(src('README.md').split('\n').find((l) => l.startsWith('**')).startsWith('**' + SCOPE), 'README tagline');   // R39: the first bold line, not line 6 (the Glama badge commit 77b1465 moved it to line 8)
 });
 
 test('openapi: the two top-up routes declare their key header; no other route gains a parameter', () => {

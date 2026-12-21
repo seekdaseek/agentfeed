@@ -293,6 +293,7 @@ const FREE_DESC = {
 };
 
 // one derived sentence about prepaid keys (lib/keys.js), empty when the key routes are not in the price table
+const { withPassNote } = require('../lib/ladder');
 const keyLine = (PRICES) => require('../lib/keys').keysSentence(PRICES);
 
 function buildOpenApi({ PRICES, META, FREE_TOOLS, mpp, tempo }) {
@@ -333,7 +334,7 @@ function buildOpenApi({ PRICES, META, FREE_TOOLS, mpp, tempo }) {
 
     paths[template] = {
       get: {
-        description: p.docNote ? `${p.desc} ${p.docNote}` : p.desc,
+        description: withPassNote(p, p.docNote ? `${p.desc} ${p.docNote}` : p.desc),
         operationId: p.tool,
         ...(parameters.length ? { parameters } : {}),
         ...(Object.keys(m.input || {}).length ? { 'x-example-query': m.input } : {}),
@@ -509,7 +510,11 @@ function buildWellKnown({ PRICES, META }) {
   const ru = makeRouteUrls({ ORIGIN, meta: META });
   const resources = [];
   const catalog = [];
-  for (const pattern of Object.keys(PRICES)) {
+  // R39: the pass routes lead the list (the signals pass first, then its day pass, then the other two), every other route in its old order. A client or an index that reads the first
+  // rows sees the cheap way in before the $0.001 price routes.
+  const KL = require('../lib/keys');
+  const lead = [KL.SIGNALS_PASS, KL.SIGNALS_DAY_PASS, KL.PASS, KL.DAY_PASS].map((k) => `GET ${k.path}`).filter((r) => PRICES[r]);
+  for (const pattern of [...lead, ...Object.keys(PRICES).filter((r) => !lead.includes(r))]) {
     // R20e: a path-parameter route is published as a URL that WORKS (its example values), never as a template: a crawler or an agent that GETs
     // a published URL as written must get the route's 402, and the template spelling now answers a 400 (lib/param-guard.js). The template
     // rides beside it as url_template for a client that wants the family; path_params_example and path_params say what varies.
@@ -518,7 +523,7 @@ function buildWellKnown({ PRICES, META }) {
     const pr = PRICES[pattern];
     resources.push(url);
     catalog.push({
-      url, method: 'GET', name: pr.tool, description: firstSentences(pr.desc, 400), price_usd: pr.usd,
+      url, method: 'GET', name: pr.tool, description: withPassNote(pr, firstSentences(pr.desc, pr.passNote ? 400 - pr.passNote.length - 1 : 400)), price_usd: pr.usd,
       ...(ru.isTemplated(pattern) ? { url_template: ru.templateUrl(pattern) } : {}),
       ...(m && m.pathParams && Object.keys(m.pathParams).length ? { path_params_example: m.pathParams } : {}),
       ...(m && m.pathParamsSchema && m.pathParamsSchema.properties ? { path_params: m.pathParamsSchema.properties } : {}),
@@ -533,7 +538,7 @@ function buildWellKnown({ PRICES, META }) {
     version: 1,
     resources,
     resourceCatalog: catalog,
-    instructions: `${ORIGIN}/llms.txt`,
+    instructions: require('../lib/ladder').ladder(PRICES).instructions,   // R39: the price ladder (lib/ladder.js), at most 400 chars, ending with the llms.txt URL
     errors: ERROR_META.shared || [],
     limits: ERROR_META.limits || {},
   };
@@ -552,7 +557,7 @@ function catalogueLines({ PRICES, TAGS, META, bullet }) {
       // R20e: the URL printed is a working example; the path parameter is named and marked as the part to replace
       const args = [...(pp || []).map((k) => `${k} (path: replace the example value)`), ...(params || [])].join(', ');
       out.push(`${bullet.item}GET ${r.shown} — $${r.usd}${args ? ` — params: ${args}` : ''}`);
-      out.push(`${bullet.indent}${r.desc}${r.docNote ? ` ${r.docNote}` : ''}`);
+      out.push(`${bullet.indent}${r.desc}${r.docNote ? ` ${r.docNote}` : ''}${r.passNote ? ` ${r.passNote}` : ''}`);
     }
   }
   return out;
@@ -566,6 +571,11 @@ function buildLlmsTxt({ PRICES, TAGS, META, FREE_TOOLS, mpp, tempo }) {
     '# AgentFeed',
     '',
     require('./scope').SCOPE,
+    '',
+    '## Start here',
+    '',
+    ...require('../lib/ladder').ladder(PRICES).lines,
+    '',
     `${data.length} paid data routes, ${keys.length} prepaid key packs and ${free.length} free routes. Every route is a GET that returns JSON.`,
     '',
     '## How to pay',

@@ -23,7 +23,9 @@ function fakeServer(script) {
     req.destroy = (err) => { req.destroyed = true; if (err) setImmediate(() => req.emit('error', err)); };
     req.end = () => {
       // a real socket reports its idle timeout; the fake does the same when the script never answers
-      if (opts && opts.timeout) setTimeout(() => { if (!req.responded && !req.destroyed) req.emit('timeout'); }, opts.timeout).unref();
+      // R40: NOT unref'd. With this timer and the test's own deadline both unref'd, nothing kept the loop alive while the "silent server" promise was pending, and node 22 (the box) ended the test
+      // with "Promise resolution is still pending but the event loop has already resolved" (node 24 on the Mac did not). A real socket's idle timer holds the loop; so does this one.
+      if (opts && opts.timeout) setTimeout(() => { if (!req.responded && !req.destroyed) req.emit('timeout'); }, opts.timeout);
       setImmediate(() => script({
         req, u, opts, seen,
         respond: ({ status = 200, headers = {}, chunks = [], hang = false }) => {

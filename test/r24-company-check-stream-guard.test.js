@@ -22,7 +22,8 @@ function fakeServer(script) {
     req.destroyed = false;
     req.destroy = (err) => { req.destroyed = true; if (err) setImmediate(() => req.emit('error', err)); };
     req.end = () => {
-      if (opts && opts.timeout) setTimeout(() => { if (!req.responded && !req.destroyed) req.emit('timeout'); }, opts.timeout).unref();
+      // R40: NOT unref'd (see r24-company-check-guard.test.js): node 22 ended the loop while the silent-server promise was pending
+      if (opts && opts.timeout) setTimeout(() => { if (!req.responded && !req.destroyed) req.emit('timeout'); }, opts.timeout);
       setImmediate(() => script({
         req, u, opts, seen,
         respond: ({ status = 200, headers = {}, chunks = [], hang = false, every = 0 }) => {

@@ -19,7 +19,7 @@ const FAKE = { 'GET /api/a': { usd: 0.01, tool: 'get_a', desc: 'a' }, 'GET /api/
 function checkLanding(PRICES) {
   const html = L.renderLanding(PRICES, 'mainnet', { perp_markets_7d: 883 });
   const head = L.landingHead(PRICES);
-  assert.ok(!/Solana or Base\b/.test(html), 'no "Solana or Base" anywhere on the page');
+  assert.ok(!/Solana or Base\b(?! transaction)/.test(html), 'no "Solana or Base" anywhere on the page (the old rails claim; the tx-precheck route legitimately says "a Solana or Base transaction")');
   const title = (html.match(/<title>([^<]*)<\/title>/) || [])[1].replace(/&amp;/g, '&');
   assert.ok(title.startsWith('AgentFeed') && title.includes('x402'), `title: ${title}`);
   const meta = attr(html, 'description');

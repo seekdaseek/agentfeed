@@ -142,7 +142,7 @@ const RESYNC_MSG = 'verification refused: invalid_batch_settlement_evm_cumulativ
 function runDigest(dbFile, args) {
   return spawnSync(process.execPath, [path.join(__dirname, '..', 'ops', 'af-digest.js'), ...args], {
     encoding: 'utf8', timeout: 30000,
-    env: { ...process.env, AGENTFEED_DB: dbFile, AF_DIGEST_STATE: path.join(tmp, `state-${path.basename(dbFile)}.json`), AF_PENSIO_KEY_FILE: PENSIO_KEY_FILE, AF_OWN_IPS: path.join(tmp, 'no-such-own-ips.txt') },
+    env: { ...process.env, AGENTFEED_DB: dbFile, AF_DIGEST_STATE: path.join(tmp, `state-${path.basename(dbFile)}.json`), AF_PENSIO_KEY_FILE: PENSIO_KEY_FILE, AF_OWN_IPS: path.join(tmp, 'no-such-own-ips.txt'), BRIEF_CALIBRATION: require('./helpers/fresh-calibration')(tmp) },
   });
 }
 

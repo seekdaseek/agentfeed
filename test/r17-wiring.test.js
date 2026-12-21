@@ -42,7 +42,7 @@ test('item 9: the paper example VALUE is the DOI as written, the published URL i
   const D = require('../tools/discovery');
   const key = 'GET /api/paper/:doi';
   assert.ok(PRICES[key], 'same route key');
-  assert.equal(Object.keys(PRICES).length, 91 + 3 + 2, 'the route count is unchanged by the paper change (91 routes at R20e, plus the three pensio briefs and the two signals-pass purchase routes; the news brief is off)');
+  assert.equal(Object.keys(PRICES).length, 105, 'the route count is the live one, 105 (R40: this said 91 + 3 + 2 = 96, the count at R20e; R23, R24 and later rounds added 9; raise it with the next added route)');
   assert.equal(PRICES[key].usd, 0.005, 'same price');
   assert.ok(PRICES[key].desc.length >= 180 && PRICES[key].desc.length <= 255, `${PRICES[key].desc.length} chars`);
   assert.ok(PRICES[key].desc.includes('/api/paper/10.1038/nature14539') && !/%2F/i.test(PRICES[key].desc));

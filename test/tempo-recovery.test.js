@@ -143,8 +143,11 @@ test('happy path: broadcast resolves, no receipt polling, settled and claimed', 
 
 // ---- the real decoder and matcher, on the real transactions of 12 Oct 2026 ----
 const RAW_F20A = require('./fixtures/tempo-f20a-raw.json');
+// mpp/ is its own package: these two load the real mppx and viem from mpp/node_modules.
+const NEEDS_MPP = require('fs').existsSync(require('path').join(__dirname, '..', 'mpp', 'node_modules', 'mppx', 'package.json'))
+  ? false : 'mpp dependencies are not installed: run `npm ci --prefix mpp` (needs the npm registry)';
 
-test('real decoder: signer and canonical hash of a mainnet tempo transaction', async () => {
+test('real decoder: signer and canonical hash of a mainnet tempo transaction', { skip: NEEDS_MPP }, async () => {
   const { keccak256, Transaction } = await T._loadDeps();
   const d = await T._makeDecoder(Transaction, keccak256)(RAW_F20A.raw);
   assert.equal(d.hash, '0xf20a97447c8f54f990020b0276d8f6539835861e0bd4cd30ea32e1cad77dc0c8');
@@ -152,7 +155,7 @@ test('real decoder: signer and canonical hash of a mainnet tempo transaction', a
   assert.equal(d.validBefore, 1791824635);
 });
 
-test('real matcher: only the exact challenge-bound TransferWithMemo matches', async () => {
+test('real matcher: only the exact challenge-bound TransferWithMemo matches', { skip: NEEDS_MPP }, async () => {
   const { parseEventLogs, Abis, Attribution: A } = await T._loadDeps();
   const { encodeEventTopics, encodeAbiParameters } = await import('viem');
   const match = T._makeMatcher(parseEventLogs, Abis, A);

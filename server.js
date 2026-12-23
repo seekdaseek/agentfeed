@@ -19,6 +19,9 @@ const { getWalletHoldings, getTokenMetadata } = require('./tools/onchain');
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+// First in the chain: names the routes in progress when something holds the event loop (lib/loop-watch.js).
+const loopWatch = require('./lib/loop-watch').makeLoopWatch();
+app.use(loopWatch.middleware);
 // /api/<route>|eip155:<id> (raw or %7C) is served as /api/<route>; see lib/compat.js.
 const compat = require('./lib/compat');
 const { canonPath, isApiPath, pricedMatcher } = require('./lib/canon-path');
@@ -692,6 +695,8 @@ const { initMcp } = require('./mcp');
   const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
   app.listen(PORT, BIND_HOST, () => {
     console.log(`agentfeed up on ${BIND_HOST}:${PORT} (x402: ${x402Network})`);
+    loopWatch.start();
+    require('./tools/liqdb').getPerpCoverage();   // first count for `/`, off the main thread
     // R20: every Solana read of this process is counted per method and host and fails over (lib/solrpc.js); one `rpc_usage` line every 10 minutes
     require('./lib/solrpc').startUsageLog(Number(process.env.SOLRPC_USAGE_EVERY_MS) || undefined);
     // build the manifest's accepts (R10 F1) before the first crawler asks, once every facilitator has reported its /supported

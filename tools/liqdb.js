@@ -5,6 +5,8 @@
 // side convention (liqcollector v3): 'Buy' = LONG liquidated, 'Sell' = SHORT liquidated.
 'use strict';
 const Database = require('better-sqlite3');
+const path = require('path');
+const { Worker } = require('worker_threads');
 const { cached } = require('../lib/cache');
 const { _normSym: normSym, _oiChange: oiChange, warming } = require('./derivs');
 const HLP = require('./hlperp');
@@ -244,24 +246,27 @@ function getVenueLiqShare(p = {}) {
 // live tape instead of restated from memory — the card said 880+ while the docs
 // said ~600 and nothing could tell which was true.
 //
-// Cached for an hour: the query is ~143ms against idx_liq_ts over 4.3M rows,
-// which is fine occasionally and wasteful on every request to `/`.
+// Cached for an hour and counted in a worker thread (tools/coverage-worker.js): a cold count
+// held the event loop for 25 s once an hour. A caller never waits: it gets the last value
+// (null until the first count is done) and a stale one starts the next count.
 let coverageCache = { at: 0, value: null };
-function getPerpCoverage() {
-  const now = Date.now();
-  if (coverageCache.value && now - coverageCache.at < 3600_000) return coverageCache.value;
-  const d = getDb();
-  const since = now - 7 * 86400 * 1000;
-  const symbols7d = d.prepare('SELECT COUNT(DISTINCT symbol) n FROM liquidations WHERE ts > ?').get(since).n;
-  const venues = d.prepare('SELECT exchange, COUNT(DISTINCT symbol) n FROM liquidations WHERE ts > ? GROUP BY exchange ORDER BY n DESC').all(since);
-  const value = {
-    perp_markets_7d: symbols7d,
-    venues: venues.map((v) => ({ exchange: v.exchange, symbols: v.n })),
-    window_days: 7,
-    measured_at: new Date(now).toISOString(),
-  };
-  coverageCache = { at: now, value };
-  return value;
+let coverageRefresh = null;
+let coverageTried = -Infinity;
+function refreshCoverage(now) {
+  if (coverageRefresh || now - coverageTried < 60_000) return;
+  coverageTried = now;
+  coverageRefresh = new Promise((resolve) => {
+    const w = new Worker(path.join(__dirname, 'coverage-worker.js'), { workerData: { dbPath: DB_PATH, now } });
+    w.once('message', (value) => { coverageCache = { at: now, value }; });
+    w.once('error', (e) => console.log(`[coverage] count failed: ${e.message}`));
+    w.once('exit', () => { coverageRefresh = null; resolve(); });
+  });
 }
+function getPerpCoverage(now = Date.now()) {
+  if (!coverageCache.value || now - coverageCache.at >= 3600_000) refreshCoverage(now);
+  return coverageCache.value;
+}
+/** resolves when the running count (if any) is done; for the tests */
+const coverageSettled = () => coverageRefresh || Promise.resolve();
 
-module.exports = { getLiqHistory, getLiqHeatmap, getCascadeHistory, getSqueezeScore, getVenueLiqShare, getPerpCoverage, tapeSymbol };
+module.exports = { getLiqHistory, getLiqHeatmap, getCascadeHistory, getSqueezeScore, getVenueLiqShare, getPerpCoverage, coverageSettled, tapeSymbol };

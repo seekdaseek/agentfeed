@@ -116,3 +116,61 @@ test('a long transaction lists twelve programs and the true count; an unreadable
   assert.match(msg, /; tx ix=15 programs=ComputeBudget,ComputeBudget,Token(,Memo){9},\+3; /);
   for (const junk of ['AAAA', 'not base64 !!', 12]) assert.ok(!(await refusedRow(junk)).includes('; tx ix='));
 });
+
+// ---- the hint: a field of the JSON body of a layout refusal, never a header, never on anything else (the real sanitizer and the real v1 body, in server.js's order)
+const { sanitizeChallengeErrors } = require('../lib/refusals');
+const { makeV1 } = require('../lib/x402v1');
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
+const V2REQ = { scheme: 'exact', network: SOL, amount: '1000', asset: USDC, payTo: PAY_TO, maxTimeoutSeconds: 300, extra: { feePayer: 'FEEPAYER1' } };
+const paid = { 'payment-signature': b64({ x402Version: 2, accepted: V2REQ, payload: { transaction: 'AAAA' } }) };
+const CDP = (tail) => `invalid_exact_svm_payload_transaction_instructions: invalid_exact_solana_payload_${tail}`;
+
+// reason: what the SDK put in the challenge. plain: what lib/x402v1.js sets when it refuses a v1 payment and falls through to the unpaid challenge.
+async function answer({ reason = 'Payment required', plain = null, headers = {}, kinds = true, withSanitizer = true }) {
+  const v1 = makeV1({});
+  await v1.bind({ routes: {}, resourceServer: {}, facilitator: { getSupported: async () => ({ kinds: kinds ? [{ x402Version: 1, scheme: 'exact', network: 'solana', extra: { feePayer: 'V1FEEPAYER' } }] : [] }) } });
+  const app = express();
+  if (withSanitizer) app.use(sanitizeChallengeErrors);
+  app.use(v1.challengeBody);
+  app.get('/api/price', (req, res) => {
+    if (plain) req.x402PlainReason = plain;
+    res.setHeader('PAYMENT-REQUIRED', b64({ x402Version: 2, error: reason, resource: { url: 'https://h/api/price' }, accepts: [V2REQ] }));
+    res.status(402).json({ error: 'Payment required' });
+  });
+  const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const r = await fetch(`http://127.0.0.1:${server.address().port}/api/price`, { headers });
+  const text = await r.text(), head = [...r.headers].filter(([k]) => k !== 'date' && k !== 'etag');
+  server.close();
+  return { status: r.status, text, body: JSON.parse(text), head, challenge: Buffer.from(r.headers.get('payment-required'), 'base64').toString() };
+}
+
+test('hint: each of the three layout refusals carries it in the body, under 300 characters, and in no header', async () => {
+  for (const tail of ['unknown_instruction', 'transaction_instructions_order', 'invalid_lighthouse_instruction']) {
+    for (const reason of [CDP(tail), `invalid_exact_svm_payload_${tail}`]) {
+      const a = await answer({ reason, headers: paid });
+      assert.equal(a.status, 402);
+      assert.ok(a.body.hint && a.body.hint.length < 300, `${reason}: ${a.body.hint}`);
+      for (const word of ['compute unit limit', 'compute unit price', 'TransferChecked', 'Memo', 'Lighthouse', 'Nothing else']) assert.ok(a.body.hint.includes(word), word);
+      assert.equal(a.body.error, reason); assert.equal(a.body.x402Version, 1);
+      assert.ok(!JSON.stringify(a.head).includes('TransferChecked') && !a.challenge.includes('hint'), 'not in a header');
+    }
+  }
+});
+
+test('hint: a refused v1 payment gets it too, and so does the bare stub body when no v1 kind is listed', async () => {
+  const v1Refusal = await answer({ plain: `x402 v1 verification refused: ${CDP('unknown_instruction')}`, headers: paid });
+  assert.ok(v1Refusal.body.hint, v1Refusal.text);
+  const stub = await answer({ reason: CDP('unknown_instruction'), headers: paid, kinds: false });
+  assert.ok(stub.body.hint, stub.text);
+});
+
+test('hint: not on any other refusal, and not on an unpaid challenge, which stays byte for byte what it was', async () => {
+  for (const reason of ['invalid_exact_svm_payload_transaction_simulation_failed', 'invalid_exact_svm_payload_transaction_instructions', 'invalid_exact_svm_payload_transaction_fee_payer_transferring_funds', 'invalid_exact_evm_payload_signature', 'Payment required']) {
+    assert.ok(!('hint' in (await answer({ reason, headers: paid })).body), reason);
+  }
+  for (const reason of ['Payment required', CDP('unknown_instruction')]) {
+    const before = await answer({ reason, withSanitizer: false }), after = await answer({ reason });
+    assert.equal(after.text, before.text); assert.deepEqual(after.head, before.head);
+  }
+});

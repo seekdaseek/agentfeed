@@ -11,6 +11,8 @@
 // opened exactly as tools/liquidations.js opens the liquidation tape.
 'use strict';
 const Database = require('better-sqlite3');
+const path = require('path');
+const { Worker } = require('worker_threads');
 // Path is overridable ONLY so the *_unconfirmed fallback branch can be exercised
 // against a throwaway copy: the live tape has never contained such a row. readonly and
 // fileMustExist apply regardless of where it points, so an override cannot grant writes.
@@ -256,7 +258,7 @@ function getExitQuote(req) {
 // ---------------------------------------------------------------------------
 // FREE. Everything below is computed at request time from the tape. No hardcoded counts:
 // overhang's whole pitch is independence, so the method is published rather than asserted.
-function getExitMethod() {
+function computeExitMethod() {
   const w = getDb().prepare(`SELECT COUNT(*) rows_, COUNT(DISTINCT sweep_id) sweeps,
     COUNT(DISTINCT symbol) symbols, MIN(ts) first_ts, MAX(ts) last_ts
     FROM reserves WHERE ts >= ${GATE_TS}`).get();
@@ -341,4 +343,25 @@ function getExitMethod() {
   };
 }
 
-module.exports = { getExitQuote, getExitMethod, GATE_TS };
+// The answer is read from the database alone, so it stands until another process commits:
+// PRAGMA data_version changes then. It is counted in a worker and reused while that holds.
+let methodCache = null;   // { version, promise }
+function countInWorker() {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(path.join(__dirname, 'exit-method-worker.js'));
+    w.once('message', (m) => (m.error ? reject(Object.assign(new Error(m.error.message), m.error)) : resolve(m.value)));
+    w.once('error', reject);
+    w.once('exit', (code) => reject(new Error(`exit-method worker exited with ${code}`)));
+  });
+}
+async function getExitMethod() {
+  const version = getDb().pragma('data_version', { simple: true });
+  if (!methodCache || methodCache.version !== version) {
+    const entry = { version, promise: countInWorker() };
+    methodCache = entry;
+    entry.promise.catch(() => { if (methodCache === entry) methodCache = null; });
+  }
+  return methodCache.promise;
+}
+
+module.exports = { getExitQuote, getExitMethod, computeExitMethod, GATE_TS };
